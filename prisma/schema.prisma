@@ -1,0 +1,209 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  INITIATOR
+  INITIATOR_MANAGER
+  DEPARTMENT_HEAD
+  CHIEF_LAWYER
+  GENERAL_DIRECTOR
+  OFFICE_MANAGER
+}
+
+enum ContractStatus {
+  DRAFT
+  IN_REVIEW
+  APPROVED
+  SIGNED
+  ARCHIVED
+  REJECTED
+}
+
+enum DocumentType {
+  CONTRACT
+  TENDER_SHEET
+  COMMERCIAL_PROPOSAL
+  DISAGREEMENT_PROTOCOL
+  OTHER
+}
+
+enum NotificationType {
+  CONTRACT_CREATED
+  CONTRACT_UPDATED
+  APPROVAL_REQUESTED
+  APPROVED
+  REJECTED
+  COMMENT_ADDED
+  DOCUMENT_UPLOADED
+  DEADLINE_APPROACHING
+  CONTRACT_SIGNED
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String?
+  role      UserRole @default(INITIATOR)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  contracts     Contract[]
+  comments      Comment[]
+  approvals     Approval[]
+  documentVersions DocumentVersion[]
+  notifications Notification[]
+}
+
+enum ShippingMethod {
+  RUSSIAN_POST
+  COURIER
+  SELF_PICKUP
+  OTHER
+}
+
+enum ShippingStatus {
+  PENDING
+  SHIPPED
+  DELIVERED
+  RETURNED
+  LOST
+}
+
+model Contract {
+  id          String        @id @default(cuid())
+  number      String
+  counterparty String
+  amount      Float
+  startDate   DateTime
+  endDate     DateTime
+  status      ContractStatus @default(DRAFT)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  
+  // Shipping Information
+  shippingMethod ShippingMethod?
+  shippingStatus ShippingStatus?
+  trackingNumber String?
+  shippingDate   DateTime?
+  deliveryDate   DateTime?
+  shippingAddress String?
+  shippingNotes  String?
+  
+  // Relations
+  initiatorId  String
+  initiator    User         @relation(fields: [initiatorId], references: [id])
+  
+  documents    Document[]
+  comments     Comment[]
+  approvals    Approval[]
+  history      ContractHistory[]
+  notifications Notification[]
+}
+
+model Document {
+  id          String        @id @default(cuid())
+  filename    String
+  filePath    String
+  fileSize    Int
+  mimeType    String
+  type        DocumentType  @default(OTHER)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  
+  // Relations
+  contractId  String
+  contract    Contract      @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  
+  versions    DocumentVersion[]
+}
+
+model DocumentVersion {
+  id          String   @id @default(cuid())
+  version     Int
+  filePath    String
+  changes     String   // JSON с описанием изменений
+  createdAt   DateTime @default(now())
+  
+  // Relations
+  documentId  String
+  document    Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  
+  authorId    String
+  author      User     @relation(fields: [authorId], references: [id])
+}
+
+model Comment {
+  id            String   @id @default(cuid())
+  text          String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  
+  // Relations
+  authorId      String
+  author        User     @relation(fields: [authorId], references: [id])
+  
+  contractId    String
+  contract      Contract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  
+  parentId      String?
+  parent        Comment? @relation("CommentReplies", fields: [parentId], references: [id])
+  replies       Comment[] @relation("CommentReplies")
+}
+
+model Approval {
+  id          String        @id @default(cuid())
+  status      String        // "PENDING", "APPROVED", "REJECTED"
+  comment     String?
+  workflowStep Int         @default(1)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  
+  // Relations
+  approverId  String
+  approver    User          @relation(fields: [approverId], references: [id])
+  
+  contractId  String
+  contract    Contract      @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  
+  dueDate     DateTime?
+}
+
+model ContractHistory {
+  id          String   @id @default(cuid())
+  action      String
+  details     String   // JSON с деталями действия
+  createdAt   DateTime @default(now())
+  
+  // Relations
+  contractId  String
+  contract    Contract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+}
+
+model Notification {
+  id          String           @id @default(cuid())
+  type        NotificationType
+  title       String
+  message     String
+  read        Boolean          @default(false)
+  readAt      DateTime?
+  createdAt   DateTime         @default(now())
+  
+  // Relations
+  userId      String
+  user        User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  contractId  String?
+  contract    Contract?        @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  
+  actionUrl   String?
+}
